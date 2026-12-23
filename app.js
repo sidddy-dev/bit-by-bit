@@ -70,6 +70,10 @@
         i++;
         while (i < lines.length && !/^\s*```/.test(lines[i])) { buf.push(lines[i].slice(Math.min(indent, lines[i].match(/^\s*/)[0].length))); i++; }
         i++;
+        if (lang.toLowerCase() === 'mermaid') {
+          out.push('<div class="mermaid" data-source="' + esc(buf.join('\n')) + '">' + esc(buf.join('\n')) + '</div>');
+          continue;
+        }
         out.push('<div class="code"><div class="code-head"><span>' + esc(lang || 'text') + '</span><button class="ghost" data-copy>Copy</button></div><pre><code>' + esc(buf.join('\n')) + '</code></pre></div>');
         continue;
       }
@@ -100,6 +104,28 @@
     }
     flush();
     return out.join('\n');
+  }
+
+  /* ---------- mermaid ---------- */
+  var mermaidLib = null;
+  function loadMermaid() {
+    if (!mermaidLib) {
+      mermaidLib = import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs').then(function (mod) {
+        mod.default.initialize({ startOnLoad: false, securityLevel: 'loose', theme: isDark() ? 'dark' : 'default' });
+        return mod.default;
+      });
+    }
+    return mermaidLib;
+  }
+  function renderMermaid(container) {
+    var nodes = container.querySelectorAll('.mermaid[data-source]');
+    if (!nodes.length) return;
+    loadMermaid().then(function (mermaid) {
+      nodes.forEach(function (n) { n.removeAttribute('data-processed'); n.textContent = n.getAttribute('data-source'); });
+      mermaid.run({ nodes: Array.prototype.slice.call(nodes) });
+    }, function () {
+      nodes.forEach(function (n) { n.insertAdjacentHTML('beforebegin', '<p class="state">Diagram failed to load.</p>'); });
+    });
   }
 
   /* ---------- sidebar ---------- */
@@ -199,7 +225,9 @@
       '</nav></article>';
     loadBody(p).then(function (text) {
       if (current !== p) return;
-      document.getElementById('prose').innerHTML = md(text, { title: p.title, dir: p.dir, base: 'content/' + (p.dir ? encPath(p.dir) + '/' : '') });
+      var prose = document.getElementById('prose');
+      prose.innerHTML = md(text, { title: p.title, dir: p.dir, base: 'content/' + (p.dir ? encPath(p.dir) + '/' : '') });
+      renderMermaid(prose);
     }, function () {
       if (current !== p) return;
       document.getElementById('prose').innerHTML = '<p class="state">Couldn’t load this note. Check that ' + esc(p.file) + ' exists in the content folder.</p>';
@@ -245,6 +273,10 @@
     document.documentElement.setAttribute('data-theme', next);
     try { localStorage.setItem('nb-theme', next); } catch (e) {}
     syncTheme();
+    if (mermaidLib) mermaidLib.then(function (mermaid) {
+      mermaid.initialize({ startOnLoad: false, securityLevel: 'loose', theme: isDark() ? 'dark' : 'default' });
+      renderMermaid(mainEl);
+    });
   });
   syncTheme();
 
