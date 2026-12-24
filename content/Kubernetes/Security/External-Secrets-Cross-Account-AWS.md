@@ -339,4 +339,3 @@ A tool such as Stakater Reloader can do this automatically. Keep the old token v
 
 The idea to take away is that the app and the permission to fetch its secret don't need to live together. You declare what you need in Git, one controller fetches it, and the app reads an ordinary Kubernetes `Secret`. Once that works for one token, adding the next is mostly another `ExternalSecret` and one more line in the central role's policy.
 
-<!-- Author: a short note on why your team chose ESO, or what broke the first time, would fit well here. -->
