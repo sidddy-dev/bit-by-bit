@@ -128,6 +128,28 @@
     });
   }
 
+  /* ---------- subscribe ---------- */
+  function subscribeBox() {
+    return '<div class="subscribe">' +
+      '<h3>Get new notes by email</h3>' +
+      '<p>An email whenever a new note goes up. No spam, unsubscribe anytime.</p>' +
+      '<form class="sub-form" action="https://buttondown.com/api/emails/embed-subscribe/siddy312" method="post" target="popupwindow" ' +
+      'onsubmit="window.open(\'https://buttondown.com/siddy312\', \'popupwindow\')">' +
+      '<input type="email" name="email" placeholder="you@email.com" required aria-label="Email address">' +
+      '<input type="hidden" value="1" name="embed">' +
+      '<button type="submit">Subscribe</button>' +
+      '</form></div>';
+  }
+
+  /* ---------- analytics ---------- */
+  function trackPageview() {
+    var tries = 0;
+    (function send() {
+      if (window.goatcounter && window.goatcounter.count) { window.goatcounter.count({ path: location.hash || '/' }); return; }
+      if (++tries < 25) setTimeout(send, 200);
+    })();
+  }
+
   /* ---------- sidebar ---------- */
   var chev = '<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5l4.5 4.5L6 12.5"/></svg>';
   var count = function (n) { var c = n.posts.length; n.kids.forEach(function (k) { c += count(k); }); return c; };
@@ -196,7 +218,8 @@
       '<div class="hero-cta"><a class="btn" href="#' + start.id + '">Start reading</a><a class="btn alt" href="#' + newest.id + '">Newest note</a></div></div>' +
       '<div class="tree-card" aria-hidden="true"><div class="tree-head">notebook/</div><pre>' + lines(root, '').join('\n') + '</pre></div></section>' +
       '<h2 class="section-label">Browse by topic</h2><div class="map">' + tiles + '</div>' +
-      '<h2 class="section-label">Recently added</h2><ul class="recent">' + recent + '</ul></div>';
+      '<h2 class="section-label">Recently added</h2><ul class="recent">' + recent + '</ul>' +
+      subscribeBox() + '</div>';
   }
 
   function loadBody(p) {
@@ -222,7 +245,7 @@
       '<nav class="pager" aria-label="More notes">' +
       (prev ? '<a href="#' + prev.id + '"><small>Previous</small><span>' + esc(prev.title) + '</span></a>' : '<span></span>') +
       (next ? '<a class="next" href="#' + next.id + '"><small>Next</small><span>' + esc(next.title) + '</span></a>' : '') +
-      '</nav></article>';
+      '</nav>' + subscribeBox() + '</article>';
     loadBody(p).then(function (text) {
       if (current !== p) return;
       var prose = document.getElementById('prose');
@@ -249,6 +272,7 @@
     renderNav();
     setNav(false);
     window.scrollTo(0, 0);
+    trackPageview();
   }
 
   /* ---------- drawer + theme (no data needed) ---------- */
