@@ -1,145 +1,194 @@
 ---
-title: Load Average
-date: 2026-11-10
+title: Understanding Linux load average
+date: 2026-12-26
 ---
 
-Load average is a measure of how busy a Unix/Linux system is. It’s the average number of processes that are either running on the CPU or waiting for it (or, on Linux, stuck waiting on disk I/O) over a window of time.
 
-You usually see three numbers, for the last 1, 5, and 15 minutes:
+Your alert says the load average on a server is 12. Is that bad?
+
+It depends on how many CPUs the machine has and what those 12 tasks are doing. On Linux, load average is the average number of tasks that are either running, waiting for a CPU, or stuck in uninterruptible sleep (usually waiting on I/O). It is not a CPU usage percentage.
+
+## The pieces involved
+
+```mermaid
+flowchart LR
+    subgraph Tasks
+        R[R: running or waiting for CPU]
+        D[D: uninterruptible sleep]
+        S[S and I: sleeping or idle]
+    end
+    R -->|counted| K[Kernel load calculation]
+    D -->|counted| K
+    S -.->|not counted| K
+    K --> P["/proc/loadavg"]
+    P --> U[uptime, top, monitoring agents]
 ```
-load average: 0.52, 0.80, 1.10
+
+A "task" here means a thread, so one process with 50 busy threads can add 50 to the load.
+
+## Step 1: Read the numbers
+
+```console
+$ uptime
+ 12:22:07 up 0 min,  0 user,  load average: 0.07, 0.02, 0.00
+
+$ cat /proc/loadavg
+0.07 0.02 0.00 1/143 18930
 ```
 
-Commands like `uptime`, `top`, and `w` show it.
+The first three numbers are the 1, 5 and 15 minute averages. In `/proc/loadavg`, `1/143` means 1 task is runnable right now out of 143 in total, and `18930` is the most recently created process ID.
 
-**How to read it**
-- On a 4-core machine, a load of 4.0 means the CPUs are fully used with nothing waiting.
-- Below 4.0 means there’s spare capacity.
-- Above 4.0 means processes are queuing for CPU time.
+Read the three together. If the 1 minute value is well above the 15 minute value, load is rising. If it is well below, the spike is passing.
 
-A single-core machine at 1.0 is at capacity, while the same load on an 8-core machine is only about 12% utilized.
+## Step 2: Compare with the CPU count
 
-**Reading the three numbers together**
-- 1-min higher than 15-min: load is rising (something just started).
-- 1-min lower than 15-min: load is falling (a busy period is ending).
-- All three about equal: steady state.
+```console
+$ nproc
+2
+```
 
+Divide the load by the number of CPUs. A load of 2 on this machine means there is roughly one task per CPU. A load of 12 means about six tasks competing for each CPU, if they are all in the R state. On a 64 CPU machine, 12 is unremarkable.
 
-### High Load Average But Low CPU Usage
+Treat 1.0 per CPU as a point to start looking, not as a failure threshold. A batch server can sit above it all day without anyone minding, while a latency-sensitive API may suffer below it because of short bursts that the average smooths out.
 
-**The Core Reason: What "Load Average" Actually Counts**
-- CPU Utilization measures only the percentage of clock cycles the CPU cores spend executing instructions (`user`, `system`, etc.) versus being `idle`.
-- Linux Load Average does not just count tasks using or waiting for the CPU. In Linux, load average is the exponentially decayed average of threads in two states:
-  `Load = Threads in R(Running / Runnable) + Threads in D(Uninterruptible Sleep)
+## Step 3: Know how the average moves
 
-When tasks enter the `D` state (`TASK_UNINTERRUPTIBLE`), they are usually waiting in kernel space for hardware, disk I/O, or a network filesystem call to complete.
+The kernel samples the number of R and D tasks about every 5 seconds and folds each sample into three exponentially damped averages.
 
-Because they cannot be interrupted (even by `kill -9`), the kernel considers them as active demand on system capacity.
+```mermaid
+sequenceDiagram
+    participant T as Scheduler
+    participant L as Load calculation
+    participant Y as You
+    loop about every 5 seconds
+        L->>T: How many tasks are in R or D?
+        T-->>L: n
+        L->>L: blend n into the 1, 5 and 15 minute averages
+    end
+    Y->>L: cat /proc/loadavg
+    L-->>Y: three averages
+```
 
-### Incident of High Load Average
+This has a practical consequence. "1 minute average" does not mean a plain average of the last 60 seconds. If an idle machine suddenly gets 4 busy tasks, after one minute the 1 minute value is only about 2.5 (63% of the way there). It also takes a while to fall after the work stops.
 
-**What Happened (The Incident)**
+## Step 4: Find out what is being counted
 
-In Acquia Cloud Next (ACN) in `us-east-1`, multiple customer applications share an underlying AWS Elastic File System (EFS) cluster (`fs-01d69d863e78201f8`) for their Drupal files and asset storage.
-- One high-traffic customer site (`wddse.cms.gov`) suddenly initiated massive, sustained filesystem operations.
-- This high I/O completely drained the shared EFS cluster's *burst credit balance to zero*.
-- Cascading alerts fired across 21 co-tenanted customer sites (including Papa John's, Perrigo Intranet, Bessemer, and Princeton Alumni). Web health checks failed and sites started returning 503 Service Unavailable / Gateway Timeout errors.
+```console
+$ ps -eLo state= | sort | uniq -c
+     40 I
+      1 R
+    104 S
+```
 
-**Why Load was High but CPU was Low (The Mechanism)**
-- *Throttled Throughput*: When AWS EFS runs out of burst credits, AWS caps file system throughput down to its baseline (often as low as a few megabytes per second).
-- *Worker Freezes*: Drupal web pods on every tenant sharing that EFS volume needed to read and write files (Twig template caches, module files, media uploads). Every time a PHP worker executed a system call like `stat()`, `file_get_contents()`, or `flock()` on the EFS mount, the call stalled waiting for the throttled network file system.
-- *Queueing in D State*: Hundreds of PHP-FPM processes across the hosts entered the kernel `D` state (Uninterruptible Sleep).
-- *The Load Spike*: Because Linux counts every D-state thread toward the load average, the load average soared into the dozens, while the actual CPU cores sat mostly idle (~10–20% utilization) waiting for disk responses.
-
-**How It Was Solved**
-- Modified the EFS volume configuration in AWS: changed the Throughput Mode from `Bursting` to `Elastic`.
-- Why this worked immediately: In Elastic mode, AWS removes the burst credit bucket constraint entirely and automatically scales throughput to match current demand. Within minutes, the network bottleneck cleared, stuck kernel I/O calls returned, the queued PHP workers completed, and the load average dropped back down to normal.
-
-### How the Issue was Identified
-
-**Step 1: Detect that the Load is I/O Wait, Not CPU**   
+To list only the tasks that contribute to load:
 
 ```bash
-vmstat 1 5
+ps -eLo state,pid,tid,wchan:32,comm | awk '$1 == "R" || $1 == "D"'
 ```
-- Column `r` (runnable tasks) is low (~2–4).
-- Column `b` (blocked tasks waiting for I/O) is very high (30–40+).
-- In CPU percentages, `us` (user) and `sy` (system) are low (~15–20%), but `wa` (I/O wait) or idle is elevated.
 
-**Step 2: Identify Stuck Processes in D State**
+`R` points to CPU demand. `D` points to something the task is waiting on inside the kernel, often a slow disk or an unresponsive NFS server. The `wchan` column gives a hint about where it is waiting. One snapshot can miss short-lived tasks, so run it a few times.
+
+## Step 5: Check pressure stall information
+
+Kernels 4.20 and later, built with PSI support, tell you how much time tasks spent stalled.
+
+```console
+$ cat /proc/pressure/cpu
+some avg10=0.27 avg60=0.14 avg300=0.03 total=180149
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+```
+
+`some avg10=0.27` means that over the last 10 seconds, at least one task was waiting for a CPU 0.27% of the time. There are matching files for `io` and `memory` in the same directory. Load tells you how many tasks are queued or blocked; pressure tells you how much of the time work was held up.
+
+## Deciding what to do
+
+```mermaid
+flowchart TD
+    A[Load is high] --> B{Higher than CPU count?}
+    B -->|No| C[Probably fine. Check latency if users complain]
+    B -->|Yes| D{Which state dominates?}
+    D -->|R| E[CPU demand: find the busy processes]
+    D -->|D| F[Blocked tasks: check disk, NFS, memory pressure]
+    E --> G[Fix the code, limit concurrency, or add CPU]
+    F --> H[Fix the slow dependency. More CPU will not help]
+```
+
+## Try it yourself
+
+This starts two busy loops per CPU and watches the load climb. Use a test machine, not production. Each loop stops by itself after 90 seconds.
 
 ```bash
-ps -eo state,pid,user,cmd | grep "^D"
-```
-- Dozens of `php-fpm: pool www` workers listed with status D (Uninterruptible Sleep).
+N=$(nproc)
+for i in $(seq $((N*2))); do
+  timeout 90 sh -c 'while :; do :; done' &
+done
 
-**Step 3: Inspect the Kernel Stack of Blocked Workers**
-- To determine what the `D-state` processes are waiting on:
-```bash
-cat /proc/<PID>/stack
-```
-- Functions related to the NFS/EFS client network layer, such as:
-  - `io_schedule`
-  - `nfs_wait_bit_killable`
-  - `nfs4_proc_lookup` or `nfs_revalidate_inode`
-- This confirmed that `PHP-FPM` workers were freezing while attempting to read, write, or `stat` files over the network mount.
+for t in 15 30 45 60 75; do
+  sleep 15
+  echo "t=$t $(cat /proc/loadavg)"
+done
 
-**Step 4: Verify the Filesystem Responsiveness**
+cat /proc/pressure/cpu
+wait
 
-It was tested if file operations on the shared mount hang:
-```bash
-# A hanging df command is the classic sign of an unresponsive remote filesystem
-timeout 5s df -h /mnt/files
-
-# Check NFS/EFS client statistics and latency
-nfsstat -m
+for t in 30 60; do
+  sleep 30
+  echo "after=$t $(cat /proc/loadavg)"
+done
 ```
 
-**Step 5: Pinpoint the Underlying AWS EFS Cluster**
+On a 2 CPU machine with kernel 6.18, running 4 loops, this is what came out:
 
-In Kubernetes environments, nodes mount persistent volumes backed by EFS. Volume handle was retrieved and AWS metrics was checked
-```bash
-# Identify which EFS filesystem ID is mounted
-mount | grep -i efs
-# e.g., fs-01d69d863e78201f8.efs.us-east-1.amazonaws.com mounted on /shared
+```text
+t=15 0.94 0.21 0.07 5/151 18951
+t=30 1.62 0.40 0.13 5/150 18953
+t=45 2.15 0.58 0.20 5/150 18955
+t=60 2.56 0.74 0.26 5/150 18957
+t=75 2.88 0.90 0.32 5/150 18959
+
+some avg10=99.12 avg60=70.11 avg300=22.18 total=75164021
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+
+after=30 1.89 0.95 0.36 1/142 18964
+after=60 1.15 0.86 0.35 1/142 18966
 ```
 
-Using CloudWatch
-```bash
-aws cloudwatch get-metric-data --metric-data-queries '[
-  {
-    "Id": "burst",
-    "MetricStat": {
-      "Metric": {
-        "Namespace": "AWS/EFS",
-        "MetricName": "BurstCreditBalance",
-        "Dimensions": [{ "Name": "FileSystemId", "Value": "fs-01d69d863e78201f8" }]
-      },
-      "Period": 60,
-      "Stat": "Average"
-    }
-  },
-  {
-    "Id": "io_limit",
-    "MetricStat": {
-      "Metric": {
-        "Namespace": "AWS/EFS",
-        "MetricName": "PercentIOLimit",
-        "Dimensions": [{ "Name": "FileSystemId", "Value": "fs-01d69d863e78201f8" }]
-      },
-      "Period": 60,
-      "Stat": "Maximum"
-    }
-  }
-]' --start-time 2026-11-06T23:00:00Z --end-time 2026-11-07T01:30:00Z
+Things to notice:
+
+- Four tasks were runnable the whole time, yet the 1 minute value had only reached 2.88 after 75 seconds.
+- Each loop got about 50% of a CPU, because four of them shared two.
+- CPU pressure reached 99%, meaning some task was almost always waiting.
+- After the loops ended, the 1 minute value fell quickly while the 5 and 15 minute values lagged behind.
+
+Your numbers will differ with your CPU count and whatever else is running. The loops show up as `R`; this exercise does not produce `D` state tasks.
+
+## Containers
+
+Inside a container, `/proc/loadavg` usually reports the whole host, not your container, unless something such as LXCFS virtualizes it. `nproc` may also not reflect your CPU quota. A container can be slow because it is being throttled while the load looks modest, so check `nr_throttled` and `throttled_usec` in the cgroup's `cpu.stat` (cgroup v2).
+
+## Alerting
+
+If you use Prometheus with node_exporter, normalise by CPU count so one rule works across machine sizes:
+
+```promql
+node_load5
+  / on (instance) count by (instance) (node_cpu_seconds_total{mode="idle"})
+  > 1.5
 ```
 
-The Smoking Gun Found in AWS Metrics:
-- `BurstCreditBalance`: Plunged down to 0.
-- `PercentIOLimit`: Hit 100%.
-- `ClientConnections`: Spiked significantly.
+The 1.5 is a starting value to tune. Pair it with a symptom your users feel, such as request latency, before paging anyone.
 
-This proved that the shared filesystem had been throttled to baseline throughput by AWS, causing file I/O operations to stall across all 21 tenant applications sharing that volume.
+## Troubleshooting
 
+| What you see | Likely cause | What to check |
+|---|---|---|
+| High load, high CPU usage | More runnable work than CPUs | `top`, or `pidstat -u 1` |
+| High load, low CPU usage | Tasks in D state | The `ps` command in step 4, `iostat -xz 1`, NFS mounts |
+| Low load, slow application | CPU quota throttling, or waiting on the network | cgroup `cpu.stat`, application latency metrics |
+| Load stays high after a fix | Averages have not decayed yet | The `R/total` field and the 1 minute trend |
+| `pidstat` or `iostat` not found | sysstat is not installed | Install the `sysstat` package |
+| `/proc/pressure` missing or unreadable | PSI not built in or not enabled | Kernel version and the `psi=1` boot parameter |
 
+## Wrapping up
 
+When you next see a load of 12, ask two questions: how many CPUs are there, and are those tasks running or blocked? The answers tell you whether to look at your code, your storage, or nothing at all.
