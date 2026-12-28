@@ -131,8 +131,8 @@
   /* ---------- subscribe ---------- */
   function subscribeBox() {
     return '<div class="subscribe">' +
-      '<h3>Get new notes by email</h3>' +
-      '<p>An email whenever a new note goes up. No spam, unsubscribe anytime.</p>' +
+      '<div class="subscribe-copy"><span class="section-kicker">KEEP IN TOUCH</span><h3>Notes, delivered.</h3>' +
+      '<p>Get an email when a new note is published. Unsubscribe anytime.</p></div>' +
       '<form class="sub-form" action="https://buttondown.com/api/emails/embed-subscribe/siddy312" method="post" target="popupwindow" ' +
       'onsubmit="window.open(\'https://buttondown.com/siddy312\', \'popupwindow\')">' +
       '<input type="email" name="email" placeholder="you@email.com" required aria-label="Email address">' +
@@ -189,37 +189,30 @@
       mainEl.innerHTML = '<div class="page"><h1 class="title">' + esc(BASE_TITLE) + '</h1><p class="state">No notes yet. Add a .md file inside the content folder and push it.</p></div>';
       return;
     }
-    var tiles = '';
-    root.kids.forEach(function (k) {
-      var fp = firstPost(k), subs = '';
-      k.kids.forEach(function (s) { subs += '<li>' + esc(s.name) + ' · ' + count(s) + '</li>'; });
-      if (k.posts.length) subs += '<li>Loose notes · ' + k.posts.length + '</li>';
-      tiles += '<a class="tile" href="#' + (fp ? fp.id : 'home') + '"><h3>' + esc(k.name) + '</h3><span class="n">' + count(k) + ' notes</span><ul>' + subs + '</ul></a>';
-    });
     var byDate = ordered.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+    var tiles = '', topicIndex = 0;
+    root.kids.forEach(function (k) {
+      var fp = firstPost(k), topics = [];
+      k.kids.forEach(function (s) { topics.push(s.name); });
+      if (k.posts.length) topics.push(k.posts.length + (k.posts.length === 1 ? ' standalone note' : ' standalone notes'));
+      var number = String(++topicIndex).padStart(2, '0');
+      tiles += '<a class="tile" href="#' + (fp ? fp.id : 'home') + '"><span class="tile-number">' + number + '</span><div class="tile-body"><h3>' + esc(k.name) + '</h3><p>' + esc(topics.join(' / ') || 'Explore the notes') + '</p></div><div class="tile-end"><span class="n">' + count(k) + ' ' + (count(k) === 1 ? 'note' : 'notes') + '</span><span class="tile-arrow" aria-hidden="true">↗</span></div></a>';
+    });
     var recent = byDate.slice(0, 6).map(function (p) {
-      return '<li><a href="#' + p.id + '"><span class="rd">' + fmtDate(p.date) + '</span><span class="rt">' + esc(p.title) + '<span class="rp">' + esc(p.path) + '</span></span></a></li>';
+      return '<li><a href="#' + p.id + '"><span class="rd">' + fmtDate(p.date) + '</span><span class="rt">' + esc(p.title) + '<span class="rp">' + esc(p.path) + ' · ' + p.mins + ' min read</span></span><span class="recent-arrow" aria-hidden="true">↗</span></a></li>';
     }).join('');
-    function lines(node, prefix) {
-      var kids = Array.from(node.kids.values()), out = [];
-      kids.forEach(function (k, i) {
-        var last = i === kids.length - 1;
-        out.push(prefix + (last ? '└── ' : '├── ') + '<span class="tf">' + esc(k.name) + '/</span> <span class="tc">' + count(k) + '</span>');
-        out = out.concat(lines(k, prefix + (last ? '    ' : '│   ')));
-      });
-      return out;
-    }
     var start = ordered[0], newest = byDate[0];
     mainEl.innerHTML =
-      '<div class="home"><section class="hero"><div>' +
-      '<div class="eyebrow">AI · DevOps · Software Engineering</div>' +
-      '<h1 class="hero-title">' + esc(BASE_TITLE) + '</h1>' +
-      '<p class="home-lead">Clear, practical lessons on how things work, how to run them, and how to fix them when they break.</p>' +
-      '<div class="hero-cta"><a class="btn" href="#' + start.id + '">Start reading</a><a class="btn alt" href="#' + newest.id + '">Newest note</a></div></div>' +
-      '<div class="tree-card" aria-hidden="true"><div class="tree-head">notebook/</div><pre>' + lines(root, '').join('\n') + '</pre></div></section>' +
-      '<h2 class="section-label">Browse by topic</h2><div class="map">' + tiles + '</div>' +
-      '<h2 class="section-label">Recently added</h2><ul class="recent">' + recent + '</ul>' +
-      subscribeBox() + '</div>';
+      '<div class="home"><div class="home-masthead"><span>AN INDEPENDENT ENGINEERING NOTEBOOK</span><span>FIELD NOTES / ' + ordered.length + ' ' + (ordered.length === 1 ? 'ENTRY' : 'ENTRIES') + '</span></div>' +
+      '<section class="hero"><div class="hero-copy">' +
+      '<div class="eyebrow"><span class="eyebrow-dot"></span> A NOTEBOOK FOR CURIOUS MINDS</div>' +
+      '<h1 class="hero-title">A little more <em>clarity</em> in the complex.</h1>' +
+      '<p class="home-lead">Practical notes on the systems we build, the tools we use, and what happens when things break.</p>' +
+      '<div class="hero-cta"><a class="btn" href="#' + start.id + '">Explore the notebook <span aria-hidden="true">↗</span></a><button class="text-link" type="button" data-topics>Browse topics <span aria-hidden="true">↓</span></button></div></div>' +
+      '<a class="feature" href="#' + newest.id + '"><div class="feature-top"><span>THE LATEST NOTE</span><span aria-hidden="true">↗</span></div><div class="feature-content"><span class="feature-category">' + esc(newest.path) + '</span><h2>' + esc(newest.title) + '</h2><p>' + esc(newest.excerpt) + '</p></div><div class="feature-bottom"><span>' + fmtDate(newest.date) + '</span><span>' + newest.mins + ' MIN READ</span></div></a></section>' +
+      '<section class="home-section" id="topics"><div class="section-heading"><div><span class="section-kicker">THE INDEX / 01</span><h2>Explore by topic<span class="heading-dot">.</span></h2></div><p>A growing collection, organised<br>by what you want to understand.</p></div><div class="map">' + tiles + '</div></section>' +
+      '<section class="home-section"><div class="section-heading"><div><span class="section-kicker">FROM THE NOTEBOOK / 02</span><h2>Recent notes<span class="heading-dot">.</span></h2></div><p>The latest additions to<br>the collection.</p></div><ul class="recent">' + recent + '</ul></section>' +
+      subscribeBox() + '<footer class="home-footer"><span>ENGINEERING NOTEBOOK</span><span>MADE FOR LEARNING, ONE NOTE AT A TIME.</span></footer></div>';
   }
 
   function loadBody(p) {
@@ -331,6 +324,10 @@
     document.getElementById('q').addEventListener('input', function (e) { query = e.target.value.trim(); renderNav(); });
     window.addEventListener('hashchange', route);
     mainEl.addEventListener('click', function (e) {
+      if (e.target.closest('[data-topics]')) {
+        document.getElementById('topics').scrollIntoView();
+        return;
+      }
       var b = e.target.closest('[data-copy]');
       if (!b) return;
       var code = b.closest('.code').querySelector('code');

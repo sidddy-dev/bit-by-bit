@@ -12,13 +12,14 @@
 </head>
 <body>
 <div class="topbar">
-  <button class="ghost" id="menuBtn" aria-label="Open sections" aria-controls="side" aria-expanded="false">Sections</button>
-  <b>Engineering Notebook</b>
+  <a class="topbar-brand" href="#home"><span class="brand-mark" aria-hidden="true">en<span>.</span></span><b>Engineering Notebook</b></a>
+  <button class="ghost" id="menuBtn" aria-label="Open sections" aria-controls="side" aria-expanded="false"><span aria-hidden="true">☰</span> Menu</button>
 </div>
 <div class="app">
   <aside class="side" id="side" aria-label="Sections">
-    <a class="brand" href="#home"><b>Engineering Notebook</b><span>AI · DevOps · Software Engineering</span></a>
-    <input class="search" id="q" type="search" placeholder="Search notes" aria-label="Search notes" autocomplete="off">
+    <a class="brand" href="#home"><span class="brand-mark" aria-hidden="true">en<span>.</span></span><span class="brand-copy"><b>Engineering<br>Notebook</b><span>Notes on building things.</span></span></a>
+    <div class="side-label">THE LIBRARY <span>01 / INDEX</span></div>
+    <div class="search-wrap"><span aria-hidden="true">⌕</span><input class="search" id="q" type="search" placeholder="Search the notes..." aria-label="Search notes" autocomplete="off"></div>
     <nav class="nav" id="nav"></nav>
     <div class="side-foot"><span id="count"></span><button class="ghost" id="themeBtn">Theme</button></div>
   </aside>
