@@ -1,4 +1,7 @@
-# IPv6-first Kubernetes egress when your dependencies are still IPv4
+---
+title: IPv6-first Kubernetes egress when your dependencies are still IPv4
+date: 2026-12-28
+---
 
 You built an IPv6 cluster, added an egress-only internet gateway, and the NAT gateway bill barely moved. The reason is usually that the things you download most (images, source code, packages) still travel over IPv4.
 
