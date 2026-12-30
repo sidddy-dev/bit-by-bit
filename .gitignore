@@ -1,3 +1,12 @@
 dist
 node_modules
 content/_Acquia/*
+# Private: answers containing employer details
+content/Career/Real-Time/
+# Private: resume and career facts (personal contact details, employer work)
+My_resume.pdf
+resume/
+.github/skills/resume-builder/
+.github/skills/resume-builder.skill
+.github/skills/job-finder/
+.github/skills/job-finder.skill

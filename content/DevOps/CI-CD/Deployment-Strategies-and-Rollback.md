@@ -41,7 +41,46 @@ Shadow traffic must not cause real side effects such as charging cards.
 
 ### Database changes
 
-Use **expand and contract**: add the new column, write both, backfill, read the new one and only later remove the old. Each release can then be rolled back.
+Use **expand and contract**: add the new column, write both, backfill, read the new one and only later remove the old. Every step before the removal can be rolled back.
+
+### Renaming a column with no downtime
+
+`ALTER TABLE users RENAME COLUMN fullname TO display_name` is quick, but every instance still running the old code starts failing at once. During a rolling deploy old and new code run together, so rename in steps and finish each one on **all** instances before the next.
+
+| Step | Change | Reads | Writes | If something goes wrong |
+|---|---|---|---|---|
+| 1. Expand | Add `display_name`, nullable | old | old | Safe: nothing uses it |
+| 2. Release A | Write both columns | old | both | Safe: roll back the code |
+| 3. Backfill | Copy old rows in batches | old | both | Safe: stop the job; old is still the truth |
+| 4. Release B | Read the new column | new | both | Safe: back to A, because old is still current |
+| 5. Release C | Stop using the old column | new | new | Safe back to B only. A would read stale data |
+| 6. Contract | Drop `fullname` | new | new | **Point of no return** |
+
+Details that decide whether it works:
+
+- **Write both in one statement or transaction**, so the columns cannot disagree. A database trigger is another way if you cannot change every writer.
+- **Start the backfill only after every instance runs A.** An instance still on the old code writes only `fullname`. If you roll A back, run the backfill again later.
+- **Backfill in small batches** by primary key, with pauses, while watching lock waits and replication lag.
+- **Check before release B** that no rows differ.
+- **Before release C**, remove any `NOT NULL` on the old column, or give it a default. Otherwise inserts that skip it fail.
+- **Before dropping**, find other readers: reports, views, data pipelines and change data capture. Make sure no running code still selects the column, including an ORM that cached the column list. Wait long enough that you will not need to return to B, and keep a backup.
+- **Constraints and indexes** on the new column need care too. In PostgreSQL, use `CREATE INDEX CONCURRENTLY`.
+- **A quick `ALTER TABLE` can still cause an outage** if it waits for a lock behind a long query and other queries queue behind it. In PostgreSQL, set a short `lock_timeout` and retry.
+
+A PostgreSQL backfill batch, repeated over the ID ranges:
+
+```sql
+UPDATE users
+SET display_name = fullname
+WHERE id > 0 AND id <= 1000
+  AND display_name IS DISTINCT FROM fullname;
+```
+
+To verify, this should return `0` (on a very large table, check it range by range):
+
+```sql
+SELECT count(*) FROM users WHERE display_name IS DISTINCT FROM fullname;
+```
 
 ### Feature flags
 
@@ -141,7 +180,7 @@ rm -rf "$LAB"
 
 ### Senior and staff
 
-5. How do you rename a column with no downtime?
+5. You need to rename a column in a busy production table. The service runs many instances, deploys are rolling and you cannot take downtime. How would you do it, and at which points can you still roll back safely?
 6. Which strategy for a stateful service?
 
 ### Scenario
@@ -168,7 +207,12 @@ Release control, targeting, experiments and kill switches.
 
 ### 5. Rename
 
-Add, write both, backfill, switch reads, stop old writes, drop later.
+Say why a direct rename breaks a rolling deploy. Then add the column, write both, backfill and verify, switch reads, stop old writes and drop later. Rollback is easy while both columns are written. After old writes stop, you can go back one release only. After the drop, recovery means adding the column again and copying the data back. See [the full steps](#renaming-a-column-with-no-downtime).
+
+Follow-ups to expect:
+
+- Why not write both and read the new column in one release? During the rollout, instances on the old code write only the old column, so new instances would read stale or missing values.
+- What if the table has hundreds of millions of rows? Batch, throttle, make the job resumable and watch replication lag.
 
 ### 6. Stateful
 
@@ -204,3 +248,4 @@ Further reading:
 - [Martin Fowler: canary release](https://martinfowler.com/bliki/CanaryRelease.html)
 - [Martin Fowler: feature toggles](https://martinfowler.com/articles/feature-toggles.html)
 - [Martin Fowler: parallel change](https://martinfowler.com/bliki/ParallelChange.html)
+- [PostgreSQL: ALTER TABLE](https://www.postgresql.org/docs/current/sql-altertable.html)
