@@ -1,0 +1,618 @@
+---
+title: "Arrays, strings and hashing for coding interviews"
+date: 2026-12-29
+tags: algorithms, coding, arrays, strings, hashing, python, go, interview
+---
+
+You are asked whether two words are anagrams, or which items appear most often, or whether a list contains a certain pair. Your first idea is to compare everything with everything. It works on the examples and is far too slow on real input. What do you reach for instead?
+
+Very often the answer is a hash table: remember what you have already seen, so that you can ask about it in one step. Arrays, strings and hash tables are the most common tools in coding interviews, and most later patterns are built on them.
+
+## Why it matters
+
+In interviews these problems open many coding rounds, and weak handling of them ends the round early. In production the same ideas are everywhere: deduplicating events, counting requests per client, indexing records by ID, and choosing which server holds a key.
+
+Read [complexity analysis and the interview approach](Complexity-Analysis-and-the-Coding-Interview-Approach.md) first. It covers the routine used here, and solves two starter problems (two numbers with a target sum, and the first unique character) that are not repeated.
+
+## The pieces involved
+
+```mermaid
+flowchart LR
+    K["Key: a word, number or tuple"] --> H["Hash function"]
+    H -->|"a large number"| I["Index into the table"]
+    I --> S0["Slot 0"]
+    I --> S1["Slot 1: key and value"]
+    I --> S2["Slot 2"]
+    A["Array: items side by side in memory"] -.->|"the table is built on one"| S1
+```
+
+An array stores items next to each other, so it can jump straight to position `i`. A hash table adds a step in front: a hash function turns a key into a number, and that number chooses a position in an array. You get direct access by name instead of by position.
+
+## Arrays and strings
+
+### Arrays
+
+An array is a block of memory holding items of the same size side by side. The address of item `i` is the start plus `i` times the item size, so reading it is `O(1)`. Inserting or removing in the middle means shifting everything after it, which is `O(n)`.
+
+A dynamic array, such as a Python list or a Go slice, keeps spare capacity and grows when full, so appending is `O(1)` amortized. A Python list holds references to objects rather than the objects themselves.
+
+Go slices have a trap worth knowing. A slice is a view onto an underlying array, so two slices can share memory:
+
+```go
+a := []int{1, 2, 3, 4}
+b := a[:2]
+b = append(b, 99)   // there is spare capacity, so this overwrites a[2]
+// a is now [1 2 99 4]
+```
+
+Writing `b := a[:2:2]` limits the capacity, so that `append` copies instead.
+
+### Strings
+
+A string is an array of bytes or characters that, in Python and Go, cannot be changed. "Changing" one builds a new one, so collect pieces and join them once.
+
+```python
+"".join(pieces)          # O(total length)
+```
+
+Ask what a "character" means. These two strings look identical and are not equal:
+
+```console
+$ python3 -c 'a, b = "caf\u00e9", "cafe\u0301"; print(a, b, a == b, len(a), len(b))'
+café café False 4 5
+```
+
+The first uses one code point for `é`, the second an `e` followed by a combining accent. `unicodedata.normalize("NFC", text)` makes them match. In Go, `len("café")` is 5 because it counts bytes, while `len([]rune("café"))` is 4.
+
+In an interview, ask "can I assume lowercase English letters?" The answer changes your data structure and your space cost.
+
+## How hashing works
+
+A hash function turns a key into a number. It must give the same result for equal keys, be fast, and spread different keys evenly. The table takes that number modulo its size, or something equivalent, to pick a slot.
+
+### Collisions
+
+Two different keys can land on the same slot. This is a collision, and every table needs a plan for it.
+
+```mermaid
+flowchart TD
+    C["Two keys want the same slot"] --> CH["Chaining: the slot holds a small list of entries"]
+    C --> OA["Open addressing: try another slot in a fixed sequence"]
+```
+
+Java's `HashMap` uses chaining and turns a very long chain into a tree. CPython's `dict` and `set` use open addressing.
+
+Either way, a lookup finds the slot and then compares keys for equality. With few collisions that is `O(1)` on average. If everything collides, it degrades to a linear search, `O(n)` per operation and `O(n^2)` to insert `n` items.
+
+### Load factor and resizing
+
+The load factor is the number of entries divided by the number of slots. As it rises, collisions become more common, so the table grows and every entry is placed again. That one operation is `O(n)`, but it happens rarely enough that insertion stays `O(1)` amortized.
+
+### What can be a key
+
+A key must not change while it is in the table, otherwise it would be looked for in the wrong slot. In Python, lists, dictionaries and sets cannot be keys. Use a tuple or a `frozenset`.
+
+```python
+seen = {}
+seen[(3, 4)] = "ok"      # a tuple works
+seen[[3, 4]] = "no"      # TypeError: a list is not hashable
+```
+
+If you define `__eq__` on your own class, define `__hash__` too, so that equal objects have equal hashes.
+
+### Order
+
+A Python `dict` keeps insertion order, which the language guarantees since 3.7. A `set` does not promise any order. Go map iteration order is unspecified and deliberately varies, so never depend on it.
+
+### Randomised hashes
+
+Python mixes a random seed into the hashes of strings and bytes, so `hash("interview")` differs from one run to the next unless `PYTHONHASHSEED` is fixed. This makes it hard to prepare colliding keys in advance. It also means you must not store these hashes or use them to choose a server. Use a stable hash such as SHA-256 for that.
+
+## Recognising the pattern
+
+| The problem says | Think of | What you store |
+|---|---|---|
+| "Have we seen it before?", duplicates | Set | The items |
+| "How many of each?", most frequent | Counter | Item to count |
+| "Find the partner of this item" | Map | Value to position |
+| "Group the ones that are alike" | Map of lists | A shared key to its members |
+| "Values from 1 to n, no extra space" | The array itself | Put each value at its own index |
+| "Only 26 letters" | Fixed array of counts | 26 numbers |
+
+The key question in grouping problems is: what is the same for all members of a group and different between groups? Choosing that key is usually the whole problem.
+
+If the input is already sorted, or you may sort it, two pointers or binary search may use less memory than hashing. Say so as an alternative.
+
+## Reusable templates
+
+```python
+from collections import Counter, defaultdict
+
+# Seen: stop at the first repeat
+def first_repeat(items):
+    seen = set()
+    for item in items:
+        if item in seen:
+            return item
+        seen.add(item)
+    return None
+
+# Count
+def most_common_one(items):
+    counts = Counter(items)
+    return counts.most_common(1)[0][0] if counts else None
+
+# Group by a key
+def group_by(items, key_of):
+    groups = defaultdict(list)
+    for item in items:
+        groups[key_of(item)].append(item)
+    return groups
+```
+
+The Go versions use maps. A `map[T]struct{}` acts as a set, reading a missing key gives the zero value, and `value, ok := m[key]` tells you whether it was there.
+
+```go
+counts := make(map[string]int)
+for _, word := range words {
+    counts[word]++
+}
+```
+
+## Worked problems
+
+Try each for a few minutes before reading the solution.
+
+### 1. Are two strings anagrams? (easy)
+
+Two strings are anagrams if one is a rearrangement of the other.
+
+Sorting both and comparing is `O(n log n)`. Counting is `O(n)`:
+
+```python
+from collections import Counter
+
+def is_anagram(a: str, b: str) -> bool:
+    return Counter(a) == Counter(b)
+```
+
+Space is `O(k)` for `k` distinct characters. Ask whether case and spaces count, and whether text needs Unicode normalising. Be ready to write the counting loop by hand if the interviewer does not want `Counter`.
+
+### 2. Group anagrams (medium)
+
+Given a list of words, put the anagrams together.
+
+Comparing every pair is slow and awkward. Instead find a key that anagrams share. The letters in sorted order work: `eat`, `tea` and `ate` all become `aet`.
+
+```python
+from collections import defaultdict
+
+def group_anagrams(words: list[str]) -> list[list[str]]:
+    groups: defaultdict[str, list[str]] = defaultdict(list)
+    for word in words:
+        groups["".join(sorted(word))].append(word)
+    return list(groups.values())
+```
+
+For `n` words of length up to `m`, the cost is `O(n m log m)` time and `O(n m)` space. If words use only lowercase letters, a tuple of 26 counts is an alternative key, giving `O(n m)` time.
+
+In Go:
+
+```go
+func groupAnagrams(words []string) map[string][]string {
+    groups := make(map[string][]string)
+    for _, word := range words {
+        runes := []rune(word)
+        slices.Sort(runes)
+        key := string(runes)
+        groups[key] = append(groups[key], word)
+    }
+    return groups
+}
+```
+
+`slices` is in the standard library from Go 1.21.
+
+### 3. The k most frequent items (medium)
+
+Given a list, return the `k` items that appear most often. Ties may be returned in any order, and `k` is not larger than the number of distinct items.
+
+Counting is easy. Sorting the counts costs `O(u log u)` for `u` distinct items, and a heap of size `k` costs `O(u log k)`. There is also a linear method: a count can never exceed `n`, so make one bucket per possible count.
+
+```python
+from collections import Counter
+
+def top_k_frequent(items: list[int], k: int) -> list[int]:
+    counts = Counter(items)
+    buckets: list[list[int]] = [[] for _ in range(len(items) + 1)]
+    for item, count in counts.items():
+        buckets[count].append(item)
+
+    result: list[int] = []
+    for count in range(len(items), 0, -1):
+        for item in buckets[count]:
+            if len(result) == k:
+                return result
+            result.append(item)
+    return result
+```
+
+Cost: `O(n)` time and space. Mention the heap too. It uses less extra memory beyond the counts and suits a small `k`.
+
+### 4. Longest consecutive sequence (medium)
+
+Given unsorted numbers, find the length of the longest run of consecutive values. For `[100, 4, 200, 1, 3, 2]` the answer is 4, for 1, 2, 3 and 4.
+
+Sorting gives `O(n log n)`. For `O(n)` on average, put everything in a set and count upwards only from the start of a run:
+
+```python
+def longest_consecutive(nums: list[int]) -> int:
+    values = set(nums)
+    best = 0
+    for x in values:
+        if x - 1 not in values:      # x starts a run
+            end = x
+            while end + 1 in values:
+                end += 1
+            best = max(best, end - x + 1)
+    return best
+```
+
+There is a `while` inside a `for`, yet it is linear: each value is walked over by only the one run it belongs to. Without the "starts a run" check it would be `O(n^2)`. Looping over `values` rather than `nums` also avoids repeating work for duplicates.
+
+### 5. First missing positive number (hard)
+
+Find the smallest positive integer that is not in the list, in `O(n)` time and `O(1)` extra space. You may change the list.
+
+A set solves it in linear time but uses `O(n)` space. The insight: with `n` items, the answer is between 1 and `n + 1`. So the array itself can be the table, by putting value `v` at index `v - 1`.
+
+```python
+def first_missing_positive(nums: list[int]) -> int:
+    n = len(nums)
+    for i in range(n):
+        while 1 <= nums[i] <= n and nums[nums[i] - 1] != nums[i]:
+            j = nums[i] - 1
+            nums[i], nums[j] = nums[j], nums[i]
+    for i, x in enumerate(nums):
+        if x != i + 1:
+            return i + 1
+    return n + 1
+```
+
+Trace `[3, 4, -1, 1]`. Value 3 swaps to index 2, giving `[-1, 4, 3, 1]`. At index 1, value 4 swaps to index 3, giving `[-1, 1, 3, 4]`, and then value 1 swaps to index 0, giving `[1, -1, 3, 4]`. The first index holding the wrong value is 1, so the answer is 2.
+
+Cost: each swap puts one value in its final place, so there are at most `n` swaps and the time is `O(n)`. The check `nums[nums[i] - 1] != nums[i]` stops duplicates from looping for ever. Compute `j` before swapping, because `nums[i]` changes during the assignment.
+
+## Common mistakes
+
+### A key that is not unique to the group
+
+Wrong, because `ad` and `bc` have the same sum:
+
+```python
+key = sum(ord(ch) for ch in word)
+```
+
+Right: use something that identifies the letters exactly, such as `"".join(sorted(word))`.
+
+### Changing a collection while looping over it
+
+Wrong, because it raises `RuntimeError`:
+
+```python
+for key in counts:
+    if counts[key] == 1:
+        del counts[key]
+```
+
+Right: build a new one, or loop over a copy.
+
+```python
+counts = {key: value for key, value in counts.items() if value > 1}
+```
+
+### Creating a grid with shared rows
+
+Wrong, because all three rows are the same list:
+
+```python
+grid = [[0] * 3] * 3
+```
+
+Right:
+
+```python
+grid = [[0] * 3 for _ in range(3)]
+```
+
+### Forgetting what defaultdict does on a read
+
+Reading a missing key of a `defaultdict` creates it. Use `key in d` or `d.get(key)` when you only want to check.
+
+### Claiming O(1) for long keys
+
+Hashing and comparing a string takes time in proportion to its length. With long keys, include that in your estimate.
+
+## Hands-on lab
+
+Goal: watch a hash table degrade when keys collide, then fix a grouping bug.
+
+You need Python 3. Nothing is installed or changed. Save this as `collide.py`:
+
+```python
+import time
+
+class Bad:
+    def __init__(self, value):
+        self.value = value
+
+    def __hash__(self):
+        return 1                      # every key collides
+
+    def __eq__(self, other):
+        return isinstance(other, Bad) and self.value == other.value
+
+class Good(Bad):
+    def __hash__(self):
+        return hash(self.value)
+
+def build(cls, n):
+    keys = [cls(i) for i in range(n)]
+    start = time.perf_counter()
+    set(keys)
+    return time.perf_counter() - start
+
+for n in (1_000, 2_000, 4_000, 8_000):
+    print(f"{n:>5}  good {build(Good, n):.5f}s  bad {build(Bad, n):.3f}s")
+```
+
+Run `python3 collide.py`. One run on an Apple M4 laptop printed:
+
+```console
+ 1000  good 0.00003s  bad 0.021s
+ 2000  good 0.00010s  bad 0.081s
+ 4000  good 0.00012s  bad 0.347s
+ 8000  good 0.00028s  bad 1.518s
+```
+
+Each time `n` doubles, the colliding version takes about four times as long, which is quadratic. The only difference is the hash function.
+
+Predict the time for 16,000 colliding keys before trying it.
+
+### Break it
+
+This function passes a quick test with `["eat", "tea", "tan"]` and gives wrong groups on other input:
+
+```python
+from collections import defaultdict
+
+def group_anagrams_buggy(words):
+    groups = defaultdict(list)
+    for word in words:
+        groups[sum(ord(ch) for ch in word)].append(word)
+    return list(groups.values())
+```
+
+Find two short words that it wrongly puts together, explain why, and give two different correct keys with their costs.
+
+### Cleanup
+
+Delete `collide.py`.
+
+## A real incident: hash flooding, 2011
+
+This is a publicly disclosed vulnerability that affected many platforms at once, rather than one company's outage.
+
+What happened: in December 2011, researchers Alexander Klink and Julian Wälde reported that several languages and web servers used predictable hash functions. An advisory listed Java, PHP, Python, Ruby, the V8 JavaScript engine and servers such as Tomcat and Jetty among those affected.
+
+Root cause: web frameworks put request parameters into a hash table. With a predictable hash function, an attacker could prepare many parameter names that all collide, and there was often no limit on the number of parameters. That is the worst case from the lab, on demand.
+
+```mermaid
+sequenceDiagram
+    participant A as Attacker
+    participant W as Web server
+    participant H as Hash table
+    A->>W: one request with many colliding parameter names
+    W->>H: insert each parameter
+    H->>H: compare with every earlier entry
+    Note over W,H: CPU stays busy while other requests wait
+```
+
+Impact, according to the advisory: a single crafted request could keep a CPU at 100%, possibly for hours depending on the server, using little bandwidth. The same kind of attack had been described for Perl in 2003.
+
+Detection: the advisory does not describe one. In general, you would look for a few requests with unusual parameter counts alongside saturated CPU.
+
+Fixes: the advisory lists patched versions. Some added limits on parameters. Python added optional hash randomisation in releases such as 3.2.3, and Python 3.3 turned it on by default.
+
+Lessons:
+
+- "`O(1)` on average" assumes the input is not chosen to hurt you.
+- Limit the size and count of everything a user can send.
+- Know which of your hash tables hold attacker-controlled keys.
+
+Sources: [oCERT advisory 2011-003](http://ocert.org/advisories/ocert-2011-003.html) and [Python data model: `__hash__`](https://docs.python.org/3/reference/datamodel.html#object.__hash__).
+
+## Troubleshooting
+
+| Symptom | Likely cause | What to check |
+|---|---|---|
+| `TypeError: unhashable type` | A list, dict or set used as a key | Convert to a tuple or `frozenset` |
+| `KeyError` | Missing key read directly | `get`, `in` or `defaultdict` |
+| `RuntimeError` about size changing | Modified while iterating | Loop over a copy |
+| Unrelated items grouped together | Key is not unique to a group | Test with words that share a sum or length |
+| Lookups fail for equal-looking text | Unicode form, case or spaces differ | `repr()`, normalise |
+| Output order varies between runs | Relying on set or Go map order | Sort before comparing |
+| Memory grows without limit | Entries are never removed | Bound the size or expire entries |
+| Lookup cannot find an object just added | `__eq__` and `__hash__` disagree, or the key changed | Keep keys immutable |
+
+## At scale
+
+### Too many keys for memory
+
+- Split by a hash of the key across files or machines, so each key is counted in one place. Use a stable hash, not Python's randomised `hash()`.
+- Accept approximate answers: a Bloom filter answers "definitely not present" or "probably present", a Count-Min sketch estimates frequencies, and HyperLogLog estimates the number of distinct items.
+
+### Spreading keys across servers
+
+Choosing a server with `hash(key) % n` moves most keys when `n` changes. Consistent hashing moves only a small share, which is why caches and distributed databases use it. A very popular key still lands on one server, so watch for hot spots.
+
+### Concurrency
+
+Ordinary Go maps are not safe for concurrent writes, and the program can crash with `concurrent map writes`. Protect them with a mutex, or use `sync.Map` for the cases it is designed for. In Python, do not assume that "read, then update" is atomic. Use a lock.
+
+### Trade-offs
+
+| Choice | You gain | You pay |
+|---|---|---|
+| Hash table | Fast average lookup | Extra memory, no sorted order |
+| Sorted array with binary search | Compact, range queries | `O(n)` insertion |
+| Balanced tree or skip list | Order and `O(log n)` operations | More complex, slower single lookups |
+| Bloom filter | Very small memory | False positives |
+
+## Practice list and interview questions
+
+### Practice problems
+
+Find these by name on a common practice site. Give yourself 20 to 40 minutes each and say your plan aloud first.
+
+| Problem | Difficulty | What it trains |
+|---|---|---|
+| Contains Duplicate | Easy | Sets |
+| Ransom Note | Easy | Counting |
+| Isomorphic Strings | Easy | Two-way mapping |
+| Intersection of Two Arrays | Easy | Set operations |
+| Product of Array Except Self | Medium | Prefix and suffix products |
+| Valid Sudoku | Medium | Choosing keys |
+| Encode and Decode Strings | Medium | Safe separators and lengths |
+| Insert Delete GetRandom O(1) | Medium | Array plus map together |
+| Find All Duplicates in an Array | Medium | The array as its own table |
+| Minimum Window Substring | Hard | Counts with a sliding window |
+
+### Interview questions
+
+Answer each out loud before reading the outlines.
+
+#### Basic
+
+1. Why is reading an array element `O(1)`?
+   - Follow-up: why is inserting at the front not?
+2. How does a hash table find a key?
+   - Follow-up: what is a collision?
+
+#### Intermediate
+
+3. What can and cannot be used as a key, and why?
+   - Follow-up: what happens if a key changes after insertion?
+4. When would you sort instead of hashing?
+   - Follow-up: what if the input cannot be modified?
+
+#### Senior and staff
+
+5. When is a hash lookup slow, and how do you defend against it?
+   - Follow-up: the keys come from the public internet.
+6. You have 10 billion events and need the most frequent users. How?
+   - Follow-up: the answer may be approximate. What changes?
+7. You add one server to a cache cluster that uses `hash(key) % n`. What happens?
+   - Follow-up: how would you fix it?
+
+#### Live problem
+
+8. "Design a structure that supports insert, delete and get a random element, each in `O(1)` on average." Explain your choice before coding.
+
+## Answer outlines
+
+### 1. Array access
+
+The position is computed from the start address and the item size, with no searching. Inserting at the front shifts every item.
+
+### 2. Finding a key
+
+Hash the key, map the hash to a slot, then compare keys. A collision is two keys wanting one slot, resolved by chaining or by probing other slots.
+
+### 3. Keys
+
+Keys need a hash that matches equality and must not change. A changed key would sit in the slot of its old hash and could not be found.
+
+### 4. Sorting instead
+
+When memory is tight, when order or ranges are needed, or when a worst-case guarantee matters. Sorting is `O(n log n)`. If the input must not change, a sorted copy costs `O(n)` space, which removes much of the advantage.
+
+### 5. Slow lookups
+
+Many collisions, resizing pauses, very long keys. For public input: randomised hashing, limits on count and length, request timeouts, rate limits and monitoring of CPU per request.
+
+### 6. Ten billion events
+
+Partition by a hash of the user ID so each user is counted in one partition, count each with a map, keep a local top `k` and merge. For approximate answers, use a Count-Min sketch plus a small heap of candidates, or a heavy-hitters algorithm, and state the error.
+
+### 7. Adding a server
+
+Most keys now map to a different server, so the hit rate collapses and the database takes the load. Use consistent or rendezvous hashing with a stable hash, and warm the new server gradually.
+
+### 8. Insert, delete and random
+
+Keep values in an array and a map from value to array position. To delete, move the last item into the removed item's place, update its position and drop the end.
+
+```python
+import random
+
+class RandomSet:
+    def __init__(self) -> None:
+        self.items: list[int] = []
+        self.position: dict[int, int] = {}
+
+    def insert(self, value: int) -> bool:
+        if value in self.position:
+            return False
+        self.position[value] = len(self.items)
+        self.items.append(value)
+        return True
+
+    def delete(self, value: int) -> bool:
+        if value not in self.position:
+            return False
+        index = self.position.pop(value)
+        last = self.items.pop()
+        if index < len(self.items):      # the removed value was not at the end
+            self.items[index] = last
+            self.position[last] = index
+        return True
+
+    def get_random(self) -> int:
+        return random.choice(self.items)
+```
+
+`get_random` assumes the set is not empty.
+
+## Quick recall
+
+- Array: position to item in `O(1)`. Hash table: key to item in `O(1)` on average.
+- Set for "seen", counter for "how many", map of lists for "group".
+- In grouping, find the key that members share and others do not.
+- Keys must not change.
+- Values from 1 to `n` can use the array as the table.
+- Average is not worst case, especially with hostile input.
+
+Review these after 1, 3, 7, 21 and 60 days:
+
+1. What is the load factor, and why does the table resize?
+2. Name two ways to resolve collisions.
+3. Why can a list not be a dictionary key?
+4. What key groups anagrams?
+5. Why is longest consecutive sequence linear despite the inner loop?
+6. In first missing positive, where does value `v` go?
+7. Why should you not use Python's `hash()` to pick a server?
+8. What was the root cause of the 2011 hash flooding attacks?
+
+## Wrapping up and further reading
+
+When you catch yourself searching the same data again and again, ask what you could remember instead, and under which key. That single habit solves a large share of coding questions. Then say what it costs in memory and what happens in the worst case, which is where senior answers stand out.
+
+Further reading:
+
+- [Python documentation: time complexity of built-in types](https://docs.python.org/3/builtins/time-complexity.html)
+- [Python documentation: `__hash__`](https://docs.python.org/3/reference/datamodel.html#object.__hash__)
+- [Python documentation: collections](https://docs.python.org/3/library/collections.html)
+- [Go blog: Go maps in action](https://go.dev/blog/maps)
+- [Go blog: Go slices, usage and internals](https://go.dev/blog/slices-intro)
+- [oCERT advisory 2011-003](http://ocert.org/advisories/ocert-2011-003.html)
