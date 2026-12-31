@@ -141,6 +141,35 @@
       '</form></div>';
   }
 
+  /* ---------- about ---------- */
+  function aboutSection() {
+    var stats = [
+      ['5+', 'years in DevOps, SRE and cloud'],
+      ['99.95%', 'uptime supported for payment workloads'],
+      ['95%+', 'security compliance, held above SLO'],
+      ['< 4 min', 'to detect incidents, down from 15'],
+      ['200K+', 'orders processed through peak events'],
+      [String(ordered.length), 'notes published in this notebook']
+    ];
+    var work = [
+      ['Reliability by design', 'I turn “it should be fine” into SLOs, useful alerts and calm incident response. When something breaks, I look for the cause, fix it properly and make sure the team learns from it.'],
+      ['Cloud platforms that scale', 'Production Kubernetes on AWS, built as code and delivered through GitOps. Ready for the traffic spike before it arrives, and sensible about cost after it leaves.'],
+      ['Security without the drama', 'Compliance is a daily habit, not a yearly panic. Vulnerability remediation, image scanning and least-privilege access are part of how I ship.'],
+      ['AI, engineered properly', 'I use AI agents, custom skills and MCP to move faster, and review what they produce. I’m now going deep on LLM gateways, RAG, model serving and GPUs on Kubernetes.']
+    ];
+    var skills = ['AWS', 'Kubernetes', 'Amazon EKS', 'Terraform', 'Argo CD', 'GitOps', 'Helm', 'Docker', 'Jenkins', 'CI/CD', 'Prometheus', 'Grafana', 'OpenTelemetry', 'Python', 'Bash', 'Linux', 'Networking', 'DevSecOps', 'AI Agents', 'MCP', 'LLMOps'];
+    return '<section class="home-section about" id="about"><div class="section-heading"><div><span class="section-kicker">THE AUTHOR / 03</span><h2>About me<span class="heading-dot">.</span></h2></div><p>Siddharth Singh, <br>Site Reliability Engineer, Bengaluru</p></div>' +
+      '<div class="about-lead"><p class="about-headline">I build platforms that <em>stay up</em>, scale up and stay secure.</p>' +
+      '<div class="about-copy"><p>The best infrastructure is the kind nobody has to think about. Releases go out quietly, traffic spikes pass unnoticed and everyone sleeps through the night. That is the work I love.</p>' +
+      '<p>I’ve spent over five years in banking, online retail and SaaS, where slow is expensive and down is not an option. I’m at my best when a system is complex, the clues don’t agree and someone needs to stay curious long enough to find the real answer.</p></div></div>' +
+      '<dl class="about-stats">' + stats.map(function (x) { return '<div><dt>' + esc(x[1]) + '</dt><dd>' + esc(x[0]) + '</dd></div>'; }).join('') + '</dl>' +
+      '<div class="about-work">' + work.map(function (x) { return '<div><h3>' + x[0] + '</h3><p>' + x[1] + '</p></div>'; }).join('') + '</div>' +
+      '<blockquote class="about-quote">Stay curious. Question the obvious answer. Leave every system better than you found it.</blockquote>' +
+      '<div class="about-skills">' + skills.map(function (x) { return '<span class="chip">' + x + '</span>'; }).join('') + '</div>' +
+      '<p class="about-certs">AWS Certified SysOps Administrator / AWS Certified Cloud Practitioner / HashiCorp Certified: Terraform Associate</p>' +
+      '<div class="about-cta"><p>Building something that has to work? Let’s talk.</p><a class="btn" href="https://www.linkedin.com/in/siddharth312199" target="_blank" rel="noopener noreferrer">Connect on LinkedIn <span aria-hidden="true">↗</span></a></div></section>';
+  }
+
   /* ---------- analytics ---------- */
   function trackPageview() {
     var tries = 0;
@@ -212,7 +241,7 @@
       '<a class="feature" href="#' + newest.id + '"><div class="feature-top"><span>THE LATEST NOTE</span><span aria-hidden="true">↗</span></div><div class="feature-content"><span class="feature-category">' + esc(newest.path) + '</span><h2>' + esc(newest.title) + '</h2><p>' + esc(newest.excerpt) + '</p></div><div class="feature-bottom"><span>' + fmtDate(newest.date) + '</span><span>' + newest.mins + ' MIN READ</span></div></a></section>' +
       '<section class="home-section" id="topics"><div class="section-heading"><div><span class="section-kicker">THE INDEX / 01</span><h2>Explore by topic<span class="heading-dot">.</span></h2></div><p>A growing collection, organised<br>by what you want to understand.</p></div><div class="map">' + tiles + '</div></section>' +
       '<section class="home-section"><div class="section-heading"><div><span class="section-kicker">FROM THE NOTEBOOK / 02</span><h2>Recent notes<span class="heading-dot">.</span></h2></div><p>The latest additions to<br>the collection.</p></div><ul class="recent">' + recent + '</ul></section>' +
-      subscribeBox() + '<footer class="home-footer"><span>ENGINEERING NOTEBOOK</span><span>MADE FOR LEARNING, ONE NOTE AT A TIME.</span></footer></div>';
+      aboutSection() + subscribeBox() + '<footer class="home-footer"><span>ENGINEERING NOTEBOOK</span><span>MADE FOR LEARNING, ONE NOTE AT A TIME.</span></footer></div>';
   }
 
   function loadBody(p) {
@@ -264,7 +293,10 @@
     }
     renderNav();
     setNav(false);
-    window.scrollTo(0, 0);
+    var about = !p && location.hash === '#about' && document.getElementById('about');
+    document.getElementById('aboutLink').setAttribute('aria-current', about ? 'true' : 'false');
+    if (about) about.scrollIntoView();
+    else window.scrollTo(0, 0);
     trackPageview();
   }
 
