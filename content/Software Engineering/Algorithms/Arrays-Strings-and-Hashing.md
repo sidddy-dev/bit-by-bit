@@ -192,6 +192,44 @@ Either way, a lookup finds the slot and then compares keys for equality. With fe
 
 The load factor is the number of entries divided by the number of slots. As it rises, collisions become more common, so the table grows and every entry is placed again. That one operation is `O(n)`, but it happens rarely enough that insertion stays `O(1)` amortized.
 
+In other words, the table watches how full it is, and moves to a bigger one before it gets crowded.
+
+```text
+load factor = entries ÷ slots = 3 ÷ 4 = 0.75   (75% full)
+```
+
+With 4 slots, `cat` (312) and `bee` (300) both get slot 0, because both divide evenly by 4:
+
+```text
+4 slots:   0            1       2     3
+         [cat, bee]   [cow]   [ ]   [ ]
+```
+
+The table doubles to 8 slots, and every key's slot is calculated again using `% 8`:
+
+```text
+8 slots:   0       1      2     3      4      5     6     7
+         [cat]   [cow]   [ ]   [ ]   [bee]   [ ]   [ ]   [ ]
+
+load factor: 3 ÷ 8 = 0.375
+```
+
+Keys cannot just be copied to the same positions, because the slot depends on the table size. `bee` was in slot 0 and now belongs in slot 4.
+
+Real tables decide when to grow for you. Java's `HashMap` does it at 0.75 by default, and CPython's `dict` at about two thirds.
+
+"Amortized" means the average cost when the rare expensive step is spread over all the cheap ones:
+
+```text
+insert, insert, insert ...   cheap (one step each)
+table full → move all        expensive (n steps)
+insert, insert, insert ...   cheap again, for much longer
+```
+
+Because the size doubles each time, resizes get further apart. If a table resizes at 4, 8, 16 and 32 entries, that is 60 moves for 32 inserts, fewer than 2 extra per insert. This stays true however large the table grows.
+
+To memorise: too full, so double the size and place everything again.
+
 ### What can be a key
 
 A key must not change while it is in the table, otherwise it would be looked for in the wrong slot. In Python, lists, dictionaries and sets cannot be keys. Use a tuple or a `frozenset`.
