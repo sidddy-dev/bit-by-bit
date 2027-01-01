@@ -34,6 +34,41 @@ An array stores items next to each other, so it can jump straight to position `i
 
 An array is a block of memory holding items of the same size side by side. The address of item `i` is the start plus `i` times the item size, so reading it is `O(1)`. Inserting or removing in the middle means shifting everything after it, which is `O(n)`.
 
+In other words, the items sit one after another with no gaps, like a row of identical lockers. Take `[10, 20, 30, 40]`, where each number takes 4 bytes and the array starts at address 1000:
+
+```text
+index:       0        1        2        3
+         +--------+--------+--------+--------+
+value:   |   10   |   20   |   30   |   40   |
+         +--------+--------+--------+--------+
+address:  1000     1004     1008     1012
+```
+
+- Block of memory: one continuous stretch, here bytes 1000 to 1015.
+- Same size: every box is 4 bytes.
+- Side by side: the next box starts where the previous one ends.
+
+So the computer can calculate where any item is, without searching:
+
+```text
+address = start + index × size
+item 3  = 1000  + 3     × 4    = 1012  →  40
+```
+
+That is one calculation whether the array has 4 items or 4 million, which is what `O(1)` (constant time) means. If the sizes differed, this formula would not work.
+
+The price is that no gaps are allowed. To insert `15` after `10`, everything behind it has to move right, assuming there is a free box at the end:
+
+```text
+before:  [10][20][30][40][  ]
+shift:   [10][  ][20][30][40]
+insert:  [10][15][20][30][40]
+```
+
+The more items there are to move, the longer it takes. That is `O(n)`.
+
+To memorise: same size and side by side gives fast reading, but slow inserting in the middle.
+
 A dynamic array, such as a Python list or a Go slice, keeps spare capacity and grows when full, so appending is `O(1)` amortized. A Python list holds references to objects rather than the objects themselves.
 
 Go slices have a trap worth knowing. A slice is a view onto an underlying array, so two slices can share memory:
