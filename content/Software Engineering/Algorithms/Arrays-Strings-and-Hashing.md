@@ -148,6 +148,42 @@ flowchart TD
     C --> OA["Open addressing: try another slot in a fixed sequence"]
 ```
 
+In the earlier example, `cat` is already in slot 0 and `act` also wants slot 0. The table needs a rule so that one does not overwrite the other.
+
+With chaining, each slot holds a small list, so both keys stay in slot 0:
+
+```text
+slot 0 → [cat] → [act]
+slot 1 → [cow]
+slot 2 → [dog]
+slot 3 → (empty)
+```
+
+To find `act`, go to slot 0 and walk the list: `cat`? No. `act`? Yes.
+
+With open addressing, each slot holds only one key, so `act` looks for another free slot. The simplest sequence is "try the next one":
+
+```text
+act wants slot 0
+
+slot 0 [cat]  taken ─┐
+slot 1 [cow]  taken ─┤ keep moving
+slot 2 [dog]  taken ─┘
+slot 3 [act]  free, put it here
+```
+
+To find `act`, follow the same path: slot 0, 1, 2, 3. Reaching an empty slot first would mean the key is not there.
+
+This creates a catch when deleting. If you simply empty slot 1 (`cow`), a search for `act` stops there and wrongly says "not found". So the table leaves a "deleted" marker, often called a tombstone, and searches continue past it.
+
+| | Chaining | Open addressing |
+|---|---|---|
+| Where the extra key goes | A list in the same slot | A different slot |
+| Can it hold more keys than slots? | Yes | No, it must grow first |
+| Deleting | Remove from the list | Leave a marker |
+
+To memorise: chaining means "share the box", and open addressing means "find another box".
+
 Java's `HashMap` uses chaining and turns a very long chain into a tree. CPython's `dict` and `set` use open addressing.
 
 Either way, a lookup finds the slot and then compares keys for equality. With few collisions that is `O(1)` on average. If everything collides, it degrades to a linear search, `O(n)` per operation and `O(n^2)` to insert `n` items.
