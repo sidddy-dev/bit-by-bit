@@ -105,6 +105,39 @@ In an interview, ask "can I assume lowercase English letters?" The answer change
 
 A hash function turns a key into a number. It must give the same result for equal keys, be fast, and spread different keys evenly. The table takes that number modulo its size, or something equivalent, to pick a slot.
 
+In other words, the key (such as a name) becomes a number, and the number decides which box of an array to use. Take an array with 8 boxes and a toy hash function that adds up the character codes of the letters:
+
+```text
+key      hash function        number     number % 8     slot
+"cat" →  99 + 97 + 116    =    312    →      0      →    0
+"cow" →  99 + 111 + 119   =    329    →      1      →    1
+"dog" →  100 + 111 + 103  =    314    →      2      →    2
+
+slot:    0       1       2       3   4   5   6   7
+       [cat]   [cow]   [dog]   [ ] [ ] [ ] [ ] [ ]
+```
+
+`%` (modulo) is the remainder after division. `312 ÷ 8` leaves 0, so `cat` goes in slot 0. The result is always from 0 to 7, so it always fits the array.
+
+| Rule | Meaning | If broken |
+|---|---|---|
+| Same result for equal keys | `"cat"` always gives the same number while the program runs | You store it in one box and search in another |
+| Fast | Working out the number is cheap | Every read and write becomes slow |
+| Spreads keys evenly | Different keys usually land in different boxes | Keys pile into the same box |
+
+The toy function is bad at the third rule, because it ignores the order of the letters:
+
+```text
+"cat" → 312 → slot 0
+"act" → 312 → slot 0     same letters, same sum
+```
+
+Real hash functions take the order into account and spread keys much better.
+
+"Or something equivalent" means there are other ways to turn the number into a slot. When the size is a power of two, such as 8, `number & 7` is a quicker bit operation that gives the same result here.
+
+To memorise: key, then number, then slot. It works like an array, except that the index is calculated from the key.
+
 ### Collisions
 
 Two different keys can land on the same slot. This is a collision, and every table needs a plan for it.
