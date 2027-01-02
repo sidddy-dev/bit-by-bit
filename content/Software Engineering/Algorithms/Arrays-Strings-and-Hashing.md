@@ -320,6 +320,45 @@ def is_anagram(a: str, b: str) -> bool:
 
 Space is `O(k)` for `k` distinct characters. Ask whether case and spaces count, and whether text needs Unicode normalising. Be ready to write the counting loop by hand if the interviewer does not want `Counter`.
 
+The solution counts how many times each letter appears in both strings. An anagram uses exactly the same letters, the same number of times, so order can be ignored and only the counts matter.
+
+```text
+Counter("listen")  →  l:1  i:1  s:1  t:1  e:1  n:1
+Counter("silent")  →  s:1  i:1  l:1  e:1  n:1  t:1
+same letters, same counts       →  True
+
+Counter("aab")     →  a:2  b:1
+Counter("abb")     →  a:1  b:2
+same letters, different counts  →  False
+```
+
+`Counter` is a dictionary, which is a hash table: the key is the letter and the value is its count. By hand it looks like this:
+
+```python
+def count(text):
+    counts = {}
+    for letter in text:
+        counts[letter] = counts.get(letter, 0) + 1
+    return counts
+
+def is_anagram(a, b):
+    return count(a) == count(b)
+```
+
+For `"aab"`, the dictionary grows one letter at a time:
+
+```text
+read 'a'  →  {'a': 1}
+read 'a'  →  {'a': 2}
+read 'b'  →  {'a': 2, 'b': 1}
+```
+
+`==` on two dictionaries checks that they have the same keys with the same values. The order in which the letters were added does not matter.
+
+Each letter is read once and each dictionary update is `O(1)` on average, so counting is `O(n)`. Sorting does extra work to put the letters in order.
+
+`"Listen"` and `"Silent"` give `False`, because `L` and `l` are different characters. Spaces count too. To ignore both, apply `.lower().replace(" ", "")` to each string first.
+
 ### 2. Group anagrams (medium)
 
 Given a list of words, put the anagrams together.
