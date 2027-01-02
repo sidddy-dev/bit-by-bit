@@ -155,6 +155,7 @@ Within a track, take the lowest-numbered pending ID. When the learner has an int
 | DS-03 | Consensus | `Software Engineering/Distributed Systems/` | Raft, leader election, quorums, etcd |
 | DS-04 | Caching | `Software Engineering/Distributed Systems/` | Patterns, invalidation, stampedes, consistency |
 | DS-05 | Queues and streams | `Software Engineering/Distributed Systems/` | Delivery semantics, Kafka, ordering, backpressure, exactly-once |
+| DS-06 | Distributed transactions | `Software Engineering/Distributed Systems/` | Dual writes, two-phase commit, sagas, outbox, idempotency |
 
 ### 11. Security (`Security/`)
 
@@ -247,6 +248,19 @@ Fundamentals (`SD-01` to `SD-04`) cover the concept in depth. Each design (`SD-0
 | SD-16 | Multi-region active-active architecture |
 | SD-17 | Object storage system |
 | SD-18 | LLM serving platform |
+| SD-19 | Unique ID generator |
+| SD-20 | Key-value store |
+| SD-21 | Message queue |
+| SD-22 | Search autocomplete |
+| SD-23 | Web crawler |
+| SD-24 | File storage and sync |
+| SD-25 | Video streaming |
+| SD-26 | Payment system and ledger |
+| SD-27 | Proximity service |
+| SD-28 | Ticket booking |
+| SD-29 | Top-K and ad click aggregation |
+
+The suggested reading order is in `Software Engineering/System Design/00-Start-Here-Study-Order.md`. Update it when a design is added.
 
 ## Behavioral track (`Career/Behavioral/`)
 

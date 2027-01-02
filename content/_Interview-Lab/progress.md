@@ -1,6 +1,6 @@
 # Interview lab progress
 
-Rotation: main 103, coding 25, design 18, behavioral 10
+Rotation: main 104, coding 25, design 23, behavioral 10
 Weak areas:
 Interview target (role, company, date):
 
@@ -170,3 +170,9 @@ Interview target (role, company, date):
 | FIN-01 | MAANG interview loops | content/Career/Interview-Preparation/MAANG-Interview-Loops-and-Levels.md | done | 2026-12-29 | |
 | FIN-02 | Troubleshooting interview playbook | content/Career/Interview-Preparation/Troubleshooting-Interview-Playbook.md | done | 2026-12-29 | |
 | FIN-03 | Revision guide | content/Career/Interview-Preparation/Revision-Guide.md | done | 2026-12-29 | |
+| SD-19 | Unique ID generator | content/Software Engineering/System Design/Design-a-Unique-ID-Generator.md | done | 2027-01-02 | |
+| SD-20 | Key-value store | content/Software Engineering/System Design/Design-a-Key-Value-Store.md | done | 2027-01-02 | |
+| SD-21 | Message queue | content/Software Engineering/System Design/Design-a-Message-Queue.md | done | 2027-01-02 | |
+| SD-22 | Search autocomplete | content/Software Engineering/System Design/Design-Search-Autocomplete.md | done | 2027-01-02 | |
+| SD-23 | Web crawler | content/Software Engineering/System Design/Design-a-Web-Crawler.md | done | 2027-01-02 | |
+| DS-06 | Distributed transactions | content/Software Engineering/Distributed Systems/Distributed-Transactions-Sagas-and-the-Outbox.md | done | 2027-01-02 | |
