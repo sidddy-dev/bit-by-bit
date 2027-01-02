@@ -34,7 +34,7 @@ flowchart TD
 
 **Dynamic provisioning** creates a PV when a claim appears. **Static** provisioning means an administrator creates PVs first.
 
-Volumes such as `emptyDir`, `configMap` and `secret` live only with the pod.
+Volumes such as `emptyDir`, `configMap`, `secret` and `image` live only with the pod.
 
 ## From claim to mounted directory
 
@@ -88,6 +88,57 @@ A claim in use is not removed at once: it waits in `Terminating` until no pod us
 - **Volume snapshots** capture a volume, if the driver supports it. A snapshot of a running database may not be consistent without the database's help.
 - **Expansion** works if the class allows it and the driver supports it. Shrinking is not supported.
 - A snapshot in the same account and region is not a complete backup. Copy elsewhere and test restores.
+
+## Mounting an image as a volume
+
+An image is a packaged set of files. Usually it becomes a container, but you can also mount its files into a container that runs a different image. Nothing from the mounted image is started.
+
+This lets you release application code, configuration or models separately from the runtime that reads them. For code, build an image that holds only the code:
+
+```dockerfile
+FROM scratch
+COPY ./app/ /
+```
+
+The whole image is downloaded and mounted, so whatever you build into it appears in the folder. `subPath` shows one folder of it (Kubernetes 1.33 and later), but does not reduce the download.
+
+There are two ways to mount one. Kubernetes has a built-in [`image` volume](https://kubernetes.io/docs/reference/storage/volume-types/#image):
+
+```yaml
+spec:
+  containers:
+    - name: web
+      image: <runtime-image>
+      volumeMounts:
+        - {name: code, mountPath: /var/www/app}
+  volumes:
+    - name: code
+      image:
+        reference: <registry>/app/code:v1
+        pullPolicy: IfNotPresent
+```
+
+Or a CSI driver can do it, such as the open-source [container-image-csi-driver](https://github.com/warm-metal/container-image-csi-driver). Only the volume changes:
+
+```yaml
+  volumes:
+    - name: code
+      csi:
+        driver: container-image.csi.k8s.io
+        volumeAttributes:
+          image: <registry>/app/code:v1
+```
+
+| | Built-in `image` volume | CSI driver |
+|---|---|---|
+| Who pulls | kubelet | The driver, through the container runtime |
+| Registry login | As for container images: node credential providers and pull secrets | The driver's own settings, which may differ from the node's |
+| To run it | Stable from Kubernetes 1.36; the runtime must support it (containerd 2.1 or later) | Install and maintain a DaemonSet |
+| Writing | Read-only | Depends on the driver |
+
+Because the two can use different login settings, containers may pull while the volume fails. See [no basic auth credentials after changing the ECR hostname](../Troubleshooting/FailedMount-No-Basic-Auth-Credentials-After-Changing-the-ECR-Hostname.md).
+
+This is not persistent storage and needs no claim. With the built-in volume, a tag that moves does not change a running pod; recreate the pod, and release with a new tag or a digest.
 
 ## Common mistakes
 
@@ -235,6 +286,37 @@ k exec db-1 -- cat /data/who
 
 Expected: both claims remain at zero replicas, and `db-1` finds its earlier line plus a new one.
 
+### Step 6: mount an image
+
+Image volumes are off by default in the 1.33 cluster above, so this step starts a second, newer one. A `busybox` container reads the files of an `nginx` image.
+
+```bash
+docker run -d --name k8s-image-lab --privileged --tmpfs /run --tmpfs /var/run \
+  rancher/k3s:v1.36.8-k3s1 server --disable=traefik --disable=metrics-server
+ki() { docker exec -i k8s-image-lab kubectl "$@"; }
+until ki get serviceaccount default >/dev/null 2>&1; do sleep 3; done
+ki apply -f - <<'EOF'
+apiVersion: v1
+kind: Pod
+metadata: {name: reader}
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+  - name: c
+    image: busybox:1.36
+    command: [sleep, "3600"]
+    volumeMounts: [{name: code, mountPath: /code}]
+  volumes:
+  - name: code
+    image: {reference: "nginx:1.27-alpine", pullPolicy: IfNotPresent}
+EOF
+ki wait --for=condition=Ready pod/reader --timeout=180s
+ki exec reader -- ls /code/usr/share/nginx/html
+ki exec reader -- touch /code/new-file
+```
+
+Expected: `ls` shows the web pages from the `nginx` image, although `nginx` is not running. `touch` fails with `Read-only file system`.
+
 ### Break it
 
 - Recover the `Released` volume: what must you change so that a claim can bind to it?
@@ -244,7 +326,7 @@ Expected: both claims remain at zero replicas, and `db-1` finds its earlier line
 ### Clean up
 
 ```bash
-docker rm -f k8s-lab
+docker rm -f k8s-lab k8s-image-lab
 cd /
 rm -rf "$LAB"
 ```
@@ -269,6 +351,7 @@ Lessons for stateful systems: automatic repair can become the load that breaks y
 | `volume node affinity conflict` | Disk in another zone | Node zones |
 | Permission denied | Ownership on the volume | `fsGroup` and user ID |
 | Disk full | Claim too small | Usage metrics and expansion |
+| Image volume fails to mount | Wrong reference, missing login or unsupported runtime | Pod events, then the logs of whoever pulls |
 
 ## At scale
 
@@ -350,6 +433,7 @@ Read events. Likely the disk's zone has no suitable node, or capacity or labels 
 - `Delete` really deletes.
 - StatefulSet claims stay.
 - Backups are separate from replicas.
+- An image can be a volume: the kubelet or a CSI driver pulls it, each with its own login settings.
 
 Review these after 1, 3, 7, 21 and 60 days:
 
@@ -368,5 +452,6 @@ Further reading:
 - [Kubernetes: persistent volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Kubernetes: storage classes](https://kubernetes.io/docs/concepts/storage/storage-classes/)
 - [Kubernetes: volume snapshots](https://kubernetes.io/docs/concepts/storage/volume-snapshots/)
+- [Kubernetes: use an image volume with a pod](https://kubernetes.io/docs/tasks/configure-pod-container/image-volumes/)
 - [Container Storage Interface specification](https://github.com/container-storage-interface/spec)
 - [AWS: summary of the EBS disruption](https://aws.amazon.com/message/65648/)

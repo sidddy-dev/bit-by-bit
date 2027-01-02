@@ -215,7 +215,23 @@ What changes compared with IPv4:
 - Routers never fragment.
 - NAT is not needed to save addresses, so filtering must do the protecting.
 
-Most networks run both, called dual stack. To let IPv6-only machines reach IPv4-only services, NAT64 translates, usually with DNS64 to produce addresses that lead to it.
+### Dual stack
+
+Most networks run both, called **dual stack**. A stack is the software that handles one kind of address, so a dual-stack machine, network or service handles both IPv4 and IPv6.
+
+For a service, you can see it in DNS. An `A` record holds an IPv4 address and an `AAAA` record holds an IPv6 address. A dual-stack name has both, and the client picks one.
+
+Some services keep the old name for IPv4 and offer a second name for dual stack. Amazon ECR does this:
+
+```bash
+dig +short A    123456789012.dkr.ecr.us-east-1.amazonaws.com   # IPv4 addresses
+dig +short AAAA 123456789012.dkr.ecr.us-east-1.amazonaws.com   # no IPv6 addresses
+dig +short AAAA 123456789012.dkr-ecr.us-east-1.on.aws          # has IPv6 addresses
+```
+
+Moving to the new name is then more than a network change. Anything that matches the hostname, such as a proxy allow list or a [registry login pattern](../Kubernetes/Troubleshooting/FailedMount-No-Basic-Auth-Credentials-After-Changing-the-ECR-Hostname.md), needs the new name too. Firewall rules and policies that list addresses need IPv6 ranges.
+
+To let IPv6-only machines reach IPv4-only services, NAT64 translates, usually with DNS64 to produce addresses that lead to it.
 
 ## BGP at a high level
 
