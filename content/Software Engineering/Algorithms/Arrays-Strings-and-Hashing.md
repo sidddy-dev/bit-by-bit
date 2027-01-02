@@ -375,6 +375,21 @@ def group_anagrams(words: list[str]) -> list[list[str]]:
     return list(groups.values())
 ```
 
+What does `groups: defaultdict[str, list[str]] = defaultdict(list)` mean? It creates an empty dictionary called `groups`, and notes what will go in it.
+
+```text
+groups:   defaultdict[str, list[str]]   =   defaultdict(list)
+──┬───    ─────────────┬─────────────       ───────┬─────────
+ name          type hint (a label)          creates the object
+```
+
+- The right side does the work: `defaultdict(list)` is a dictionary that gives a new key an empty list automatically.
+- The middle only describes it: the keys are strings and the values are lists of strings, such as `{"aet": ["eat", "tea"], "ant": ["tan"]}`.
+
+Python does not enforce a type hint when the code runs. It helps readers, and editors such as VS Code can use it to warn you about mistakes. So `groups = defaultdict(list)` behaves the same, and the short version is fine in an interview.
+
+The function line uses hints too: `words: list[str]` means it takes a list of strings, and `-> list[list[str]]` means it returns a list of lists of strings.
+
 For `n` words of length up to `m`, the cost is `O(n m log m)` time and `O(n m)` space. If words use only lowercase letters, a tuple of 26 counts is an alternative key, giving `O(n m)` time.
 
 The idea is to give every word a label made from its sorted letters. Anagrams get the same label, so they land in the same group.
