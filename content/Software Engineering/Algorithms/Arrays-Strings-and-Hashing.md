@@ -377,6 +377,59 @@ def group_anagrams(words: list[str]) -> list[list[str]]:
 
 For `n` words of length up to `m`, the cost is `O(n m log m)` time and `O(n m)` space. If words use only lowercase letters, a tuple of 26 counts is an alternative key, giving `O(n m)` time.
 
+The idea is to give every word a label made from its sorted letters. Anagrams get the same label, so they land in the same group.
+
+```text
+"tea"  →  sorted()  →  ['a', 'e', 't']  →  "".join()  →  "aet"
+```
+
+`sorted()` returns a list, and a list cannot be a dictionary key, so `"".join()` turns it back into a string.
+
+Here is a trace for `["eat", "tea", "tan", "ate", "nat", "bat"]`:
+
+```text
+word    key     groups after this step
+eat     aet     aet: [eat]
+tea     aet     aet: [eat, tea]
+tan     ant     aet: [eat, tea]        ant: [tan]
+ate     aet     aet: [eat, tea, ate]   ant: [tan]
+nat     ant     aet: [eat, tea, ate]   ant: [tan, nat]
+bat     abt     aet: [eat, tea, ate]   ant: [tan, nat]   abt: [bat]
+```
+
+`groups.values()` drops the labels and keeps the groups.
+
+`defaultdict(list)` creates an empty list the first time you use a new key. Comparing every pair of 10,000 words would take about 50 million comparisons, while this handles each word once.
+
+To memorise: same sorted letters, same key, same group.
+
+Can you use `defaultdict` in an interview? It is part of the standard library, so it is normally fine. When unsure, ask, and know the plain version too:
+
+```python
+def group_anagrams(words):
+    groups = {}
+    for word in words:
+        key = "".join(sorted(word))
+        if key not in groups:
+            groups[key] = []
+        groups[key].append(word)
+    return list(groups.values())
+```
+
+A shorter option with a normal dictionary is `groups.setdefault(key, []).append(word)`.
+
+Be ready for one follow-up: reading a missing key with `[]` adds it to a `defaultdict`. To check without adding it, use `in` or `.get()`.
+
+```python
+from collections import defaultdict
+
+d = defaultdict(list)
+d["xyz"]          # returns [] and also creates the key
+print(len(d))     # 1
+```
+
+Built-ins such as `Counter`, `defaultdict` and `deque` are usually fine. If the question is to build that very thing, such as "design a hash map", do not use the ready-made one.
+
 In Go:
 
 ```go
